@@ -849,13 +849,22 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         //GAR: Declutter context menu
         //items.append (UIMenuItem(title: "Reset", action: #selector(resetCmd)))
         
-        // Configure the shared menu controller
-        let menuController = UIMenuController.shared
-        menuController.menuItems = items
-        
-        // Set the location of the menu in the view.
-        //let menuLocation = CGRect (origin: at, size: CGSize (width: cellDimension.width, height: cellDimension.height))
-        menuController.showMenu(from: self, rect: forRegion)
+        _ = items
+        // Shellmoor: UIMenuController is deprecated and no longer shows reliably; use the
+        // edit menu interaction. Its suggested actions come from canPerformAction below.
+        let config = UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: forRegion.midX, y: forRegion.minY))
+        editMenu.presentEditMenu(with: config)
+    }
+
+    var editMenuVisible = false
+    lazy var editMenu: UIEditMenuInteraction = {
+        let interaction = UIEditMenuInteraction(delegate: self)
+        addInteraction(interaction)
+        return interaction
+    }()
+
+    func hideEditMenu() {
+        if editMenuVisible { editMenu.dismissMenu() }
     }
     
     // This is a position relative to the buffer
@@ -1038,8 +1047,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                     selection.selectNone()
                     disableSelectionPanGesture()
                 }
-                if UIMenuController.shared.isMenuVisible {
-                    UIMenuController.shared.hideMenu()
+                if editMenuVisible {
+                    hideEditMenu()
                 } else {
                     let location = gestureRecognizer.location(in: gestureRecognizer.view)
                     let tapLoc = calculateTapHit(gesture: gestureRecognizer).grid
@@ -1777,8 +1786,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
     
     open func linefeed(source: Terminal) {
-        // Preserve manual selection while output is streaming when mouse reporting is disabled.
-        if allowMouseReporting {
+        // Shellmoor: see feedPrepare; only a mouse-grabbing app drops the selection.
+        if allowMouseReporting && terminal.mouseMode != .off {
             selection.selectNone()
             disableSelectionPanGesture()
         }
@@ -3343,7 +3352,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 #endif
             
             if !self.selection.active {
-                UIMenuController.shared.hideMenu()
+                self.hideEditMenu()
                 self.selection.selectNone()
                 self.disableSelectionPanGesture()
             }
@@ -3421,6 +3430,24 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 }
 
 // Default implementations for TerminalViewDelegate
+
+extension TerminalView: UIEditMenuInteractionDelegate {
+    public func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        UIMenu(children: suggestedActions)
+    }
+
+    public func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        lastLongSelectRegion
+    }
+
+    public func editMenuInteraction(_ interaction: UIEditMenuInteraction, willPresentMenuFor configuration: UIEditMenuConfiguration, animator: UIEditMenuInteractionAnimating) {
+        editMenuVisible = true
+    }
+
+    public func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration, animator: UIEditMenuInteractionAnimating) {
+        editMenuVisible = false
+    }
+}
 
 extension TerminalViewDelegate {    
     public func bell (source: TerminalView)

@@ -391,7 +391,8 @@ extension TerminalView {
         let newCols = Int (getEffectiveWidth (size: newSize) / cellDimension.width)
         
         if newCols != terminal.cols || newRows != terminal.rows {
-            selection.active = false
+            // Shellmoor: the keyboard showing only changes the row count; keep the selection then.
+            if newCols != terminal.cols { selection.active = false }
             terminal.resize (cols: newCols, rows: newRows)
             
             // These used to be outside
@@ -2744,8 +2745,9 @@ extension TerminalView {
     func feedPrepare()
     {
         search.invalidate()
-        // Preserve manual selection while output is streaming when mouse reporting is disabled.
-        if allowMouseReporting {
+        // Shellmoor: only drop the selection when the remote app actually grabs the mouse
+        // (tmux, vim). Upstream dropped it on any output, so a prompt redraw lost it.
+        if allowMouseReporting && terminal.mouseMode != .off {
             selection.active = false
         }
         startDisplayUpdates()
