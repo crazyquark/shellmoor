@@ -11,6 +11,10 @@ on:
       minutes:
         description: How long to wait for processing
         default: "60"
+      distribute:
+        description: Then answer export compliance and send it to testers
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -31,4 +35,4 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: python3 scripts/asc_build_status.py "${{ inputs.build }}" "${{ inputs.minutes }}"
+        run: python3 scripts/asc_build_status.py "${{ inputs.build }}" "${{ inputs.minutes }}" ${{ inputs.distribute && '--distribute' || '' }}

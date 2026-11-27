@@ -112,6 +112,29 @@ jobs:
             "${auth[@]}"
           echo "::notice::Uploaded to App Store Connect. The build shows up in TestFlight after Apple finishes processing it (usually 5-30 minutes)."
 
+  # Waits for Apple to process the upload, copies your last export compliance
+  # answer onto it and adds it to the beta groups (scripts/asc_build_status.py).
+  distribute:
+    needs: testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: app-store
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet "pyjwt[crypto]"
+      - name: Wait for processing, then send to testers
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [[ -z "$ASC_KEY_ID" ]]; then echo "No App Store Connect secrets; nothing to distribute."; exit 0; fi
+          base=$(/usr/bin/python3 -c "import plistlib;print(plistlib.load(open('Info.plist','rb'))['CFBundleVersion'])")
+          python3 scripts/asc_build_status.py "$base.${{ github.run_number }}" 60 --distribute
+
   screenshots:
     if: github.event_name == 'workflow_dispatch' && inputs.screenshots
     runs-on: macos-latest
