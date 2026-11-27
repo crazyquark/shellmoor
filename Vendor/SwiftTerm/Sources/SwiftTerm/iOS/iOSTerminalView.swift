@@ -1015,8 +1015,22 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         return result
     }
 
+    /// Shellmoor: a touch screen has no hover, so upstream never let a tap open a plain URL
+    /// printed in the console. Fall back to implicit (regex) detection on tap.
+    func linkForTap(at position: Position) -> (link: String, params: [String:String])? {
+        if let result = linkForClick(at: position, hasCommandModifier: commandActive) { return result }
+        guard linkReporting == .implicit,
+              let match = terminal.linkMatch(at: .buffer(position), mode: .explicitAndImplicit) else { return nil }
+        return (match.text, [:])
+    }
+
     @objc func singleTap (_ gestureRecognizer: UITapGestureRecognizer)
     {
+        if gestureRecognizer.state == .ended, !selection.active,
+           let result = linkForTap(at: calculateTapHit(gesture: gestureRecognizer).grid) {
+            terminalDelegate?.requestOpenLink(source: self, link: result.link, params: result.params)
+            return
+        }
         if isFirstResponder {
             guard gestureRecognizer.view != nil else { return }
 
