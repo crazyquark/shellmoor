@@ -123,6 +123,7 @@ final class SSHSession: NSObject, Identifiable, TerminalViewDelegate {
             connection = nil
             state = .disconnected(error)
             terminalView.feed(text: "\r\n\u{1b}[2m[\(error ?? "Connection closed")]\u{1b}[0m\r\n")
+            if error != nil { onDropped?() }  // nil: the user disconnected
         case .ended(let status):
             dismissPrompts()
             connection = nil
@@ -140,6 +141,8 @@ final class SSHSession: NSObject, Identifiable, TerminalViewDelegate {
 
     /// Called when the server ends the session cleanly; SessionManager removes the session.
     @ObservationIgnored var onEnded: (() -> Void)?
+    /// Called when the connection drops (network, app suspended); SessionManager may reconnect.
+    @ObservationIgnored var onDropped: (() -> Void)?
 
     func disconnect() {
         dismissPrompts()

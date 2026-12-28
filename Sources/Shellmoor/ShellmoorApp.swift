@@ -28,7 +28,11 @@ struct ShellmoorApp: App {
                 .tint(Color(red: 0.95, green: 0.60, blue: 0.30))
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { sync.pull() }
+            switch phase {
+            case .active: sync.pull(); sessions.didBecomeActive()
+            case .background: sessions.didEnterBackground()
+            default: break
+            }
         }
     }
 }
