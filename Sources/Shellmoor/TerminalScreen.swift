@@ -5,6 +5,15 @@ import SwiftTerm
 /// between SwiftUI hierarchies without being recreated.
 struct TerminalContainer: UIViewRepresentable {
     let session: SSHSession
+    /// Pinch scale and state, for changing the font size.
+    var onPinch: (CGFloat, UIGestureRecognizer.State) -> Void = { _, _ in }
+
+    final class Coordinator: NSObject {
+        var onPinch: (CGFloat, UIGestureRecognizer.State) -> Void = { _, _ in }
+        @objc func pinch(_ g: UIPinchGestureRecognizer) { onPinch(g.scale, g.state) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIView {
         Diagnostics.log("terminal view attach")
@@ -15,12 +24,14 @@ struct TerminalContainer: UIViewRepresentable {
         tv.frame = container.bounds
         tv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(tv)
+        container.addGestureRecognizer(UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinch(_:))))
         // No keyboard in App Store screenshots: it would hide half the session.
         if !ScreenshotMode.isActive { DispatchQueue.main.async { _ = tv.becomeFirstResponder() } }
         return container
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onPinch = onPinch
         uiView.backgroundColor = session.terminalView.backgroundColor
     }
 }
@@ -33,11 +44,12 @@ struct TerminalScreen: View {
     @State private var showClips = true
     @State private var password = ""
     @State private var rememberPassword = false
+    @State private var pinchBase: Double?
 
     var body: some View {
         let theme = store.theme(for: store.host(session.host.id) ?? session.host)
         VStack(spacing: 0) {
-            TerminalContainer(session: session)
+            TerminalContainer(session: session, onPinch: pinch)
             if showClips && !clips.isEmpty { clipBar(theme: theme) }
         }
         .background(Color(theme.uiBackground).ignoresSafeArea())
@@ -127,6 +139,21 @@ struct TerminalScreen: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             .padding(.horizontal).padding(.top, 8)
+        }
+    }
+
+    /// Pinch to change the font size (the same setting as in Settings), e.g. to fit
+    /// wget's progress line, which never gets narrower than 50 columns.
+    private func pinch(_ scale: CGFloat, _ state: UIGestureRecognizer.State) {
+        switch state {
+        case .began:
+            pinchBase = store.settings.fontSize
+        case .changed:
+            guard let base = pinchBase else { return }
+            let size = min(28, max(8, (base * Double(scale)).rounded()))
+            if size != store.settings.fontSize { store.settings.fontSize = size }
+        default:
+            pinchBase = nil
         }
     }
 
